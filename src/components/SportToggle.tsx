@@ -18,9 +18,11 @@ export default function SportToggle() {
   const choose = (next: typeof sport) => {
     if (next === sport) return
     setSport(next)
-    // The one screen that can't carry over: a head-to-head page is about a
-    // club from the other sport, so it steps back to that sport's tables.
+    // The screens that can't carry over: a head-to-head page is about a club
+    // from the other sport, so it steps back to that sport's tables; a match
+    // centre is one match, so it steps back to that sport's fixtures.
     if (pathname.startsWith('/opponent/')) navigate('/standings')
+    else if (pathname.startsWith('/match/')) navigate('/fixtures')
   }
 
   return (

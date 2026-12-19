@@ -42,6 +42,11 @@ const ALLOWED = new Map([
   ['lookupformerteams.php', { id: ID }],
   // TV listings for a single event, used to supplement the curated rights map.
   ['lookuptv.php', { id: ID }],
+  // Match centre: one finished match, its timeline, team stats and lineups.
+  ['lookupevent.php', { id: ID }],
+  ['lookuptimeline.php', { id: ID }],
+  ['lookupeventstats.php', { id: ID }],
+  ['lookuplineup.php', { id: ID }],
 ])
 
 /** The canonical query string for a request, or null if any parameter is unexpected or malformed. */

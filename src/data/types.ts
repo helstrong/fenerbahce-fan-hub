@@ -19,6 +19,51 @@ export interface Fixture {
   venue: string
   round?: string // matchday / round number
   thumb?: string // match poster image URL
+  video?: string // highlights URL (YouTube), where the provider has one
+}
+
+// ---- Match centre --------------------------------------------------------
+// What happened in one finished match. Coverage depends on the competition:
+// football carries a timeline everywhere, UEFA matches add team stats and
+// lineups, and basketball has none of these (only a highlights video).
+
+export type MatchEventKind = 'goal' | 'card' | 'sub' | 'var'
+
+export interface MatchEvent {
+  minute: number
+  kind: MatchEventKind
+  /** Provider's detail text, e.g. "Normal Goal", "Own Goal", "Penalty", "Yellow Card", "Red Card". */
+  detail: string
+  home: boolean
+  /** Scorer, booked player, or the player coming off for a substitution. */
+  player: string
+  /** Assist for a goal, or the player coming on for a substitution. */
+  second?: string
+  /** Reason for a card, where given. */
+  comment?: string
+}
+
+export interface MatchStat {
+  /** Provider's stat name, e.g. "Ball Possession", "expected_goals". */
+  name: string
+  home: number
+  away: number
+}
+
+export interface LineupPlayer {
+  id: string
+  name: string
+  number?: string
+  position: string
+  substitute: boolean
+}
+
+export interface MatchDetail {
+  /** The match itself, when the provider returned it (always, in practice). */
+  fixture?: Fixture
+  events: MatchEvent[]
+  stats: MatchStat[]
+  lineups: { home: LineupPlayer[]; away: LineupPlayer[] }
 }
 
 export interface Standing {

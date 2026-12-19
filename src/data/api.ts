@@ -8,6 +8,7 @@ import {
   fetchFixtures,
   fetchHeadToHead,
   fetchKits,
+  fetchMatchDetail,
   fetchPlayerCareer,
   fetchPlayers,
   fetchSeasonFixtures,
@@ -26,7 +27,7 @@ import {
   players as samplePlayers,
   standings as sampleStandings,
 } from './seed'
-import type { AppData, Broadcast, Fixture, PlayerCareer } from './types'
+import type { AppData, Broadcast, Fixture, MatchDetail, PlayerCareer } from './types'
 
 export type { CompetitionStandings, KnockoutStage, RoundRef }
 export { roundRef, fetchHeadToHead }
@@ -257,6 +258,31 @@ export function loadPlayerCareer(cfg: SportConfig, playerId: string): Promise<Pl
     throw e
   })
   careerCache.set(playerId, pending)
+  return pending
+}
+
+// ---- match centre (on demand) -------------------------------------------
+// Loaded when a finished match is opened, and memoised for the session — a
+// finished match doesn't change, so reopening it shouldn't refetch. A failure
+// isn't memoised, so opening the match again retries.
+const matchCache = new Map<string, Promise<MatchDetail>>()
+
+const NO_DETAIL: Omit<MatchDetail, 'fixture'> = { events: [], stats: [], lineups: { home: [], away: [] } }
+
+export function loadMatch(eventId: string): Promise<MatchDetail> {
+  if (!USE_LIVE) {
+    // Sample mode has the fixtures but none of the per-match detail.
+    return Promise.resolve({ ...NO_DETAIL, fixture: sampleFixtures.find((f) => f.id === eventId) })
+  }
+
+  const hit = matchCache.get(eventId)
+  if (hit) return hit
+
+  const pending = fetchMatchDetail(eventId).catch((e) => {
+    matchCache.delete(eventId)
+    throw e
+  })
+  matchCache.set(eventId, pending)
   return pending
 }
 
