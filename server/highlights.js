@@ -18,18 +18,23 @@
 // Allowlisted channels per TheSportsDB league id. Channel ids, not names, so a
 // lookalike channel can't slip in. Checked Dec 2026: each posts every match of
 // its competition, titled with both team names.
+//
+// UEFA competitions have no channel yet. The one candidate found, CANAL+ Sport
+// Austria, only covers some matches and limits its videos to Austria, which
+// makes them unplayable for nearly everyone.
 const CHANNELS = {
   // Süper Lig — beIN SPORTS Türkiye (the main channel, not "beIN SPORTS Arşiv",
   // which re-posts old seasons and would match the wrong year's fixture).
+  // Its highlights are blocked in Turkey itself (domestic rights sit
+  // elsewhere); they play everywhere else, and the page says so.
   4339: [{ id: 'UCPe9vNjHF1kEExT5kHwc7aw', name: 'beIN SPORTS Türkiye' }],
-  // Turkish Cup — the competition's official channel.
+  // Turkish Cup — the competition's official channel; no country blocks.
   4960: [{ id: 'UCRiplhSB19YwGQ2unSHQJig', name: 'Ziraat Türkiye Kupası' }],
-  // UEFA competitions — CANAL+ Sport Austria, a rights holder that posts every
-  // match. Its titles are German, but club names are mostly unchanged.
-  4480: [{ id: 'UCuVCoiOIIjc6waB9NQ_wBRA', name: 'CANAL+ Sport Austria' }],
-  4481: [{ id: 'UCuVCoiOIIjc6waB9NQ_wBRA', name: 'CANAL+ Sport Austria' }],
-  5071: [{ id: 'UCuVCoiOIIjc6waB9NQ_wBRA', name: 'CANAL+ Sport Austria' }],
 }
+
+// A video only allowed in a handful of countries is as good as unavailable,
+// so it's passed over rather than shown.
+const MIN_ALLOWED_COUNTRIES = 10
 
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
@@ -124,33 +129,45 @@ export function createHighlights({
     const data = await youtube('search', {
       part: 'snippet',
       channelId: channel.id,
-      q: `${ev.strHomeTeam} ${ev.strAwayTeam}`,
+      // Relevance, not date: a channel posts dozens of clips after a big match
+      // (goals, shorts, vlogs), and sorting by date pushed the highlights
+      // video off the first page. "highlights|özet" is an OR in YouTube's
+      // query syntax, covering both title styles.
+      q: `${ev.strHomeTeam} ${ev.strAwayTeam} highlights|özet`,
       type: 'video',
-      order: 'date',
-      maxResults: '15',
+      order: 'relevance',
+      maxResults: '25',
       publishedAfter: new Date(kickoff).toISOString(),
       publishedBefore: new Date(kickoff + SEARCH_WINDOW_MS).toISOString(),
     })
     // Earliest upload first: if the same clubs met twice inside the window
     // (cup and league a few days apart), the first video is this match's.
-    const hits = (data.items ?? [])
+    return (data.items ?? [])
       .filter((it) => it.id?.videoId && titleMatches(decode(it.snippet?.title), ev.strHomeTeam, ev.strAwayTeam))
       .sort((a, b) => Date.parse(a.snippet.publishedAt) - Date.parse(b.snippet.publishedAt))
-    return hits[0]
   }
 
-  // 1 unit: whether the video can be embedded, and any country restriction,
-  // so the page can say so instead of showing a player that won't play.
-  async function videoStatus(videoId) {
+  // 1 unit for all candidates: whether each can be embedded, and where it's
+  // blocked or allowed, so the page can say so instead of showing a player
+  // that won't play.
+  async function videoStatuses(ids) {
     try {
-      const data = await youtube('videos', { part: 'status,contentDetails', id: videoId })
-      const v = data.items?.[0]
-      return {
-        embeddable: v?.status?.embeddable !== false,
-        restricted: !!v?.contentDetails?.regionRestriction,
-      }
+      const data = await youtube('videos', { part: 'status,contentDetails', id: ids.join(',') })
+      return new Map(
+        (data.items ?? []).map((v) => {
+          const r = v.contentDetails?.regionRestriction ?? {}
+          return [
+            v.id,
+            {
+              embeddable: v.status?.embeddable !== false,
+              ...(Array.isArray(r.blocked) && r.blocked.length ? { blockedIn: r.blocked } : {}),
+              ...(Array.isArray(r.allowed) ? { allowedIn: r.allowed } : {}),
+            },
+          ]
+        }),
+      )
     } catch {
-      return { embeddable: true, restricted: false }
+      return new Map()
     }
   }
 
@@ -182,10 +199,13 @@ export function createHighlights({
 
     for (const channel of channels) {
       if (!takeSearch()) return { video: null, reason: 'quota' } // not cached: try again tomorrow
-      const hit = await search(channel, ev, kickoff)
-      if (hit) {
+      const hits = await search(channel, ev, kickoff)
+      if (!hits.length) continue
+      const statuses = await videoStatuses(hits.slice(0, 5).map((h) => h.id.videoId))
+      for (const hit of hits.slice(0, 5)) {
         const id = hit.id.videoId
-        const status = await videoStatus(id)
+        const status = statuses.get(id) ?? { embeddable: true }
+        if (status.allowedIn && status.allowedIn.length < MIN_ALLOWED_COUNTRIES) continue
         return remember(
           eventId,
           {

@@ -242,9 +242,30 @@ function Highlights({ video }: { video: Highlight }) {
         </span>
         {link}
       </p>
-      {video.restricted && <p className="mt-1 text-[11px] text-white/40">{t('match.regionNote')}</p>}
+      <RegionNote video={video} />
     </div>
   )
+}
+
+// Where the broadcaster blocks (or only allows) the video, named in the
+// viewer's language — beIN's Süper Lig highlights, for one, don't play in
+// Turkey. The server can't know the viewer's country, so this says where
+// rather than guessing whether it applies.
+function RegionNote({ video }: { video: Highlight }) {
+  const { t, locale } = useI18n()
+  const list = video.blockedIn?.length ? video.blockedIn : video.allowedIn
+  if (!list?.length) return null
+  let names: string[]
+  try {
+    const display = new Intl.DisplayNames([locale], { type: 'region' })
+    names = list.map((code) => display.of(code) ?? code)
+  } catch {
+    names = list
+  }
+  // Long lists (some uploads block dozens of countries) are cut short.
+  const shown = names.length > 6 ? [...names.slice(0, 6), '…'] : names
+  const key = video.blockedIn?.length ? 'match.blockedIn' : 'match.allowedIn'
+  return <p className="mt-1 text-[11px] text-white/40">{t(key, { countries: shown.join(', ') })}</p>
 }
 
 // ---- Key moments -----------------------------------------------------------

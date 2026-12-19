@@ -66,8 +66,10 @@ export interface Highlight {
   channel?: string
   /** False when the uploader has turned off embedding — link out instead. */
   embeddable?: boolean
-  /** True when the uploader limits it to some countries. */
-  restricted?: boolean
+  /** ISO country codes where the uploader blocks it (beIN blocks Turkey). */
+  blockedIn?: string[]
+  /** ISO country codes it's limited to, when the uploader allows only some. */
+  allowedIn?: string[]
 }
 
 export interface MatchDetail {
