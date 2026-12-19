@@ -1,7 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
-import { createHighlights } from './server/highlights.js'
+import { cleanKey, createHighlights } from './server/highlights.js'
 import { fetchNews, newsSport } from './server/news.js'
 
 // In development the Vite dev server proxies /api/sportsdb → TheSportsDB, adding
@@ -37,7 +37,7 @@ function highlightsDevMiddleware(env: Record<string, string>) {
   const key = env.SPORTSDB_KEY?.trim() || '123'
   const upstream = env.SPORTSDB_UPSTREAM?.trim() || 'https://www.thesportsdb.com'
   const highlights = createHighlights({
-    youtubeKey: env.YOUTUBE_API_KEY?.trim(),
+    youtubeKey: cleanKey(env.YOUTUBE_API_KEY),
     dailySearches: Number(env.YOUTUBE_DAILY_SEARCHES) || 80,
     teamIds: [env.VITE_TEAM_ID || '133807', '136071'],
     lookupEvent: async (id: string) => {
@@ -58,7 +58,8 @@ function highlightsDevMiddleware(env: Record<string, string>) {
         }
         try {
           res.end(JSON.stringify(await highlights(id)))
-        } catch {
+        } catch (e) {
+          console.error(`highlights ${id}: ${(e as Error)?.message ?? e}`)
           res.statusCode = 502
           res.end(JSON.stringify({ error: 'highlights lookup failed' }))
         }

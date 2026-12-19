@@ -81,6 +81,25 @@ export function titleMatches(title, home, away) {
   return named(home) && named(away)
 }
 
+// ---- Config helpers --------------------------------------------------------
+
+/**
+ * Cleans an API key as pasted into an env var: surrounding whitespace and
+ * quotes are dropped, since hosting dashboards (Coolify included) pass a
+ * quoted value through literally and Google then rejects the key.
+ */
+export function cleanKey(raw) {
+  const key = String(raw ?? '').trim().replace(/^(['"])(.*)\1$/, '$2').trim()
+  return key || undefined
+}
+
+/** One line for the startup log: whether highlights are on, never the key. */
+export function describeKey(key) {
+  if (!key) return 'YouTube highlights: off (no YOUTUBE_API_KEY)'
+  const looksRight = /^AIza[\w-]{35}$/.test(key)
+  return `YouTube highlights: on (key ${key.length} chars${looksRight ? '' : ', unexpected format — expected AIza… 39 chars'})`
+}
+
 // ---- Service ----------------------------------------------------------------
 
 /**
@@ -121,7 +140,15 @@ export function createHighlights({
   async function youtube(path, params) {
     const qs = new URLSearchParams({ ...params, key: youtubeKey })
     const res = await fetch(`${youtubeBase}/${path}?${qs}`)
-    if (!res.ok) throw new Error(`youtube ${path}: HTTP ${res.status}`)
+    if (!res.ok) {
+      // Google's reason ("API key not valid", "Requests from referer <empty>
+      // are blocked", "quotaExceeded"…) is what makes a failure fixable, so
+      // it goes into the error — with the key scrubbed, just in case.
+      const body = await res.json().catch(() => null)
+      const reason = body?.error?.errors?.[0]?.reason ?? body?.error?.status ?? ''
+      const message = String(body?.error?.message ?? '').split(youtubeKey).join('[key]')
+      throw new Error(`YouTube ${path}: HTTP ${res.status} ${reason} — ${message}`.trim())
+    }
     return res.json()
   }
 
