@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import { ErrorView, LoadingView, WarningBanner } from './components/StatusView'
 import { useData } from './data/DataContext'
+import { useSeason } from './data/SeasonContext'
 import { useSport } from './data/SportContext'
 import Fixtures from './pages/Fixtures'
 import Club from './pages/Club'
@@ -13,9 +14,17 @@ import Squad from './pages/Squad'
 import Standings from './pages/Standings'
 
 export default function App() {
-  const { state, refresh } = useData()
+  const { state, refresh: refreshData } = useData()
+  const { refresh: refreshSeason } = useSeason()
   const { sport } = useSport()
   const data = state.data
+
+  // The header button refreshes both: the dashboard data and the season data
+  // behind the Fixtures and Tables pages (and Home's table card).
+  const refresh = () => {
+    refreshData()
+    refreshSeason()
+  }
 
   return (
     <Layout live={!!data?.live} onRefresh={refresh} refreshing={state.status === 'loading'} badge={data?.club?.badge}>

@@ -82,6 +82,7 @@ cp .env.example .env
 | `SPORTSDB_KEY` | `123` | **Server-side** TheSportsDB key (never sent to the browser). `123` = free tier; a premium key removes limits. |
 | `SPORTSDB_UPSTREAM` | `https://www.thesportsdb.com` | Upstream host (server-side). |
 | `PORT` | `3000` | Port the production server listens on. |
+| `TRUST_PROXY` | `1` | Express `trust proxy` setting — the number of reverse proxies in front (Coolify adds one), so rate limiting sees the real client IP. |
 | `VITE_SPORTSDB_FREE_TIER` | `false` | Set `true` when using the free key so the UI shows tier-limit notes. |
 | `VITE_USE_SAMPLE` | — | Set `true` to force sample data. |
 | `VITE_LEAGUE_ID` | `4339` | Turkish Süper Lig |
@@ -161,8 +162,10 @@ SPORTSDB_KEY=your_key npm start   # http://localhost:3000
 ```
 
 **Note on public exposure:** a public proxy lets anyone using your site consume your
-key's quota (they still never see the key). The server caches upstream responses for
-10 minutes to blunt this; add rate-limiting in front (Coolify/Cloudflare) if needed.
+key's quota (they still never see the key). To blunt this, the proxy only accepts the
+parameters the app actually sends (in a validated format), caches upstream responses for
+10 minutes in a bounded cache, and limits each client to 120 upstream requests a minute
+(cache hits don't count). Add rate-limiting in front (Coolify/Cloudflare) if you need more.
 
 ## Install as an app
 
@@ -200,6 +203,16 @@ tag, and `robots.txt`. If the site were ever already indexed and you wanted it r
 temporarily relax the `robots.txt` block so crawlers can see the `noindex` signal.
 
 ## Changelog
+
+- **2026-12-19** — Code-review fixes. A game in progress is no longer shown as
+  finished: it was scored as a result at half-time and counted in computed tables.
+  Postponed or cancelled games no longer sit in Upcoming. One malformed news date no
+  longer takes down the News feed. Partial loads aren't cached anymore. The refresh
+  button now also reloads the Fixtures and Tables data. A failed season fetch shows a
+  warning instead of "no competitions". The proxy only accepts known parameters, its
+  cache is bounded, and each client is rate-limited. Shared head-to-head links carry
+  the sport. Shirt number 0 is displayed. A team's expanded table row counts only the
+  games the table does.
 
 - **2026-11-17** — Football ⇄ basketball switch: every screen now works for Fenerbahçe
   Beko basketball as well (TheSportsDB team `136071`). The provider publishes no

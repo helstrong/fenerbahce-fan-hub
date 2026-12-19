@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { loadSeason } from './api'
 import type { CompetitionStandings, SeasonData } from './api'
@@ -15,6 +15,8 @@ interface SeasonContextValue {
   status: Status
   data: SeasonData | null
   error?: string
+  /** Drops the current sport's cached seasons and refetches the one on screen. */
+  refresh: () => void
 }
 
 const SeasonContext = createContext<SeasonContextValue | null>(null)
@@ -40,6 +42,13 @@ export function SeasonProvider({ children }: { children: ReactNode }) {
   })
   const cache = useRef<Map<string, SeasonData>>(new Map())
   const seasons = useMemo(() => buildSeasons(SEASON), [])
+  // Bumped by refresh() to rerun the load effect after the cache is cleared.
+  const [reloads, setReloads] = useState(0)
+
+  const refresh = useCallback(() => {
+    for (const key of [...cache.current.keys()]) if (key.startsWith(`${sport}:`)) cache.current.delete(key)
+    setReloads((n) => n + 1)
+  }, [sport])
 
   useEffect(() => {
     let cancelled = false
@@ -58,7 +67,9 @@ export function SeasonProvider({ children }: { children: ReactNode }) {
     loadSeason(config, season)
       .then((data) => {
         if (cancelled) return
-        cache.current.set(key, data)
+        // A season with warnings is missing something, so it isn't kept:
+        // revisiting it should try again rather than replay the gap.
+        if (!data.warnings.length) cache.current.set(key, data)
         setState({ sport, status: 'ready', data })
       })
       .catch((e) => {
@@ -68,7 +79,7 @@ export function SeasonProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [sport, config, season])
+  }, [sport, config, season, reloads])
 
   // Covers the render between a sport switch and the effect above clearing
   // the old sport's data.
@@ -76,7 +87,7 @@ export function SeasonProvider({ children }: { children: ReactNode }) {
     state.sport === sport ? state : { sport, status: 'loading' as Status, data: null }
 
   return (
-    <SeasonContext.Provider value={{ season, setSeason, seasons, ...current }}>
+    <SeasonContext.Provider value={{ season, setSeason, seasons, refresh, ...current }}>
       {children}
     </SeasonContext.Provider>
   )

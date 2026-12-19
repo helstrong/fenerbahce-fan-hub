@@ -46,7 +46,8 @@ export type Position = FootballPosition | BasketballPosition
 export interface Player {
   id: string
   name: string
-  number: number
+  /** As printed on the shirt ("0" and "00" are real numbers); null when unknown. */
+  number: string | null
   position: Position
   nationality: string
   age: number

@@ -6,6 +6,8 @@ import Stripes from '../components/Stripes'
 import TeamBadge from '../components/TeamBadge'
 import { fetchHeadToHead } from '../data/api'
 import { useSport } from '../data/SportContext'
+import { SPORT_LIST, SPORTS } from '../data/sports'
+import type { Sport } from '../data/sports'
 import type { Fixture, Team } from '../data/types'
 import { useI18n } from '../i18n/I18nContext'
 import { perspective } from '../lib/result'
@@ -16,6 +18,16 @@ interface State {
   seasons: string[]
 }
 
+// Which sport a head-to-head link is about. The sport switch lives in
+// localStorage, not the URL, so a shared link carries it explicitly (?sport=);
+// older links without it are resolved from the competition id instead.
+function linkSport(params: URLSearchParams): Sport | undefined {
+  const named = params.get('sport')
+  if (named === 'football' || named === 'basketball') return named
+  const comp = Number(params.get('comp'))
+  return SPORT_LIST.find((s) => SPORTS[s].competitions.some((c) => c.id === comp))
+}
+
 // "2019-2020" → "2019/20"
 const seasonLabel = (s: string) => {
   const [a, b] = s.split('-')
@@ -24,11 +36,20 @@ const seasonLabel = (s: string) => {
 
 export default function Opponent() {
   const { t } = useI18n()
-  const { config } = useSport()
+  const { sport, setSport, config } = useSport()
   const basketball = config.sport === 'basketball'
   const { teamId = '' } = useParams()
   const [params] = useSearchParams()
   const competitionId = Number(params.get('comp')) || config.leagueId
+
+  // Opening another sport's link switches the app to that sport, so the page
+  // (and the header) match the club being shown. Nothing is fetched until the
+  // switch lands — the page remounts under the new sport and loads then.
+  const wanted = linkSport(params)
+  const mismatched = wanted !== undefined && wanted !== sport
+  useEffect(() => {
+    if (wanted && wanted !== sport) setSport(wanted)
+  }, [wanted, sport, setSport])
 
   // The table row that linked here already had the team, so it's passed through
   // navigation state rather than costing a lookup request. Falls back to the
@@ -38,6 +59,7 @@ export default function Opponent() {
   const [state, setState] = useState<State>({ status: 'loading', fixtures: [], seasons: [] })
 
   useEffect(() => {
+    if (mismatched) return
     let cancelled = false
     setState({ status: 'loading', fixtures: [], seasons: [] })
 
@@ -52,7 +74,7 @@ export default function Opponent() {
     return () => {
       cancelled = true
     }
-  }, [config, competitionId, teamId])
+  }, [config, competitionId, teamId, mismatched])
 
   const { fixtures, seasons } = state
   const opponent =

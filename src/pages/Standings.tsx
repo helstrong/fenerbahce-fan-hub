@@ -5,6 +5,7 @@ import PageHeader from '../components/PageHeader'
 import Pill from '../components/Pill'
 import { TieRow } from '../components/ResultStrip'
 import SeasonSelect from '../components/SeasonSelect'
+import { WarningBanner } from '../components/StatusView'
 import TeamBadge from '../components/TeamBadge'
 import { IS_FREE_KEY, isFener } from '../data/api'
 import type { CompetitionStandings, KnockoutStage } from '../data/api'
@@ -30,6 +31,8 @@ export default function Standings() {
       <PageHeader title={t('standings.title')}>
         <SeasonSelect />
       </PageHeader>
+
+      <WarningBanner warnings={data?.warnings ?? []} />
 
       {competitions.length > 1 && (
         <div className="mb-4 flex flex-wrap gap-1.5">
@@ -252,6 +255,7 @@ function TeamDetail({
   competitionId: number
 }) {
   const { t, locale } = useI18n()
+  const { sport } = useSport()
   const season = teamSeason(events, team.id)
 
   if (!season.played) return <p className="text-[11px] text-white/40">{t('team.noResults')}</p>
@@ -277,7 +281,7 @@ function TeamDetail({
 
       {!isFener(team.id) && (
         <Link
-          to={`/opponent/${team.id}?comp=${competitionId}`}
+          to={`/opponent/${team.id}?comp=${competitionId}&sport=${sport}`}
           state={{ team }}
           className="inline-block text-[11px] font-semibold text-fener-yellow hover:underline"
         >

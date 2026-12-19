@@ -71,7 +71,7 @@ export default function Home({ data }: { data: AppData }) {
           />
         </div>
 
-        {seasonStatus === 'error' ? (
+        {seasonStatus === 'error' || (!competitions.length && seasonData?.warnings.length) ? (
           <Empty label={t('home.tableError')} />
         ) : !competitions.length ? (
           <Empty label={seasonStatus === 'loading' ? t('common.loading') : t('home.noCompetitions')} />

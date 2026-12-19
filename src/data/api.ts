@@ -47,9 +47,11 @@ export { IS_FREE_KEY, isFener }
 // v6: cached fixtures written before the UTC fix carry kick-off times that
 // would still render in the wrong zone, so the old entries have to be retired
 // rather than waited out.
+// v7: shirt numbers became strings (so "0" and "00" survive), and live games
+// stopped being stored as finished — old entries would show both wrongly.
 // Also keyed by sport, so football and basketball each keep their own copy and
 // flipping the sport switch back and forth doesn't refetch either one.
-const cacheKey = (sport: Sport) => `fener-fan-hub:data:v6:${sport}:${SEASON}`
+const cacheKey = (sport: Sport) => `fener-fan-hub:data:v7:${sport}:${SEASON}`
 
 // The bundled sample set is football only. Basketball in sample mode — or
 // when the live fetch fails outright — shows empty sections with a warning
@@ -170,7 +172,11 @@ export async function loadAll(cfg: SportConfig, force = false): Promise<AppData>
     return { ...sampleData(cfg), warnings: [...warnings, 'Live data unavailable — showing sample data.'] }
   }
 
-  writeCache(cfg.sport, data)
+  // Only a complete load is cached. A partial one (some fetch rejected) would
+  // otherwise replay its gaps and warnings on every page load for the whole
+  // TTL, even after the upstream recovered; not caching it means the next
+  // load simply tries again.
+  if (!warnings.length) writeCache(cfg.sport, data)
   return data
 }
 
@@ -210,7 +216,7 @@ export async function loadSeason(cfg: SportConfig, season: string): Promise<Seas
 
   // Fetched once and shared: both the fixtures merge and the competition
   // tables (which compute standings from full results) read from this.
-  const events = await fetchCompetitionEvents(cfg, season).catch(() => new Map<number, Fixture[]>())
+  const { byId: events, failed } = await fetchCompetitionEvents(cfg, season)
 
   const [competitions, fixtures] = await Promise.allSettled([
     fetchCompetitionTables(cfg, season, events),
@@ -218,6 +224,9 @@ export async function loadSeason(cfg: SportConfig, season: string): Promise<Seas
   ])
 
   const warnings: string[] = []
+  // A competition whose season couldn't be fetched is missing from both the
+  // tables and the fixtures — say so instead of letting it look unplayed.
+  if (failed.length) warnings.push(`Season data unavailable for ${failed.join(', ')}`)
   if (competitions.status === 'rejected')
     warnings.push(`Standings unavailable — ${String(competitions.reason?.message ?? competitions.reason)}`)
   if (fixtures.status === 'rejected')

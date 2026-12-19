@@ -74,16 +74,16 @@ export const fixtures: Fixture[] = [
 ]
 
 export const players: Player[] = [
-  { id: 'p1', name: 'Dominik Livaković', number: 1, position: 'Goalkeeper', nationality: 'Croatia', age: 31, foot: 'Right', height: '188 cm', birthplace: 'Zadar, Croatia' },
-  { id: 'p2', name: 'Çağlar Söyüncü', number: 4, position: 'Defender', nationality: 'Turkey', age: 30, foot: 'Right', height: '187 cm', birthplace: 'İzmir, Turkey' },
-  { id: 'p3', name: 'Diego Carlos', number: 34, position: 'Defender', nationality: 'Brazil', age: 33, foot: 'Right', height: '185 cm', birthplace: 'Campinas, Brazil' },
-  { id: 'p4', name: 'Archie Brown', number: 3, position: 'Defender', nationality: 'England', age: 23, foot: 'Left', height: '183 cm', birthplace: 'Milton Keynes, England' },
-  { id: 'p5', name: 'Edson Álvarez', number: 11, position: 'Midfielder', nationality: 'Mexico', age: 28, foot: 'Right', height: '187 cm', signing: 'on Loan (West Ham)', birthplace: 'Tlalnepantla, Mexico' },
-  { id: 'p6', name: 'Bartuğ Elmaz', number: 28, position: 'Midfielder', nationality: 'Turkey', age: 22, foot: 'Right', height: '183 cm', birthplace: 'Marseille, France' },
-  { id: 'p7', name: 'Dušan Tadić', number: 10, position: 'Forward', nationality: 'Serbia', age: 37, foot: 'Left', height: '181 cm', birthplace: 'Bačka Topola, Serbia' },
-  { id: 'p8', name: 'Allan Saint-Maximin', number: 97, position: 'Forward', nationality: 'France', age: 29, foot: 'Right', height: '173 cm', signing: 'on Loan (Al-Ahli)', birthplace: 'Châtenay-Malabry, France' },
-  { id: 'p9', name: 'Edin Džeko', number: 9, position: 'Forward', nationality: 'Bosnia', age: 40, foot: 'Right', height: '193 cm', birthplace: 'Sarajevo, Bosnia' },
-  { id: 'p10', name: 'Ederson', number: 31, position: 'Goalkeeper', nationality: 'Brazil', age: 32, foot: 'Left', height: '188 cm', birthplace: 'Osasco, Brazil' },
+  { id: 'p1', name: 'Dominik Livaković', number: '1', position: 'Goalkeeper', nationality: 'Croatia', age: 31, foot: 'Right', height: '188 cm', birthplace: 'Zadar, Croatia' },
+  { id: 'p2', name: 'Çağlar Söyüncü', number: '4', position: 'Defender', nationality: 'Turkey', age: 30, foot: 'Right', height: '187 cm', birthplace: 'İzmir, Turkey' },
+  { id: 'p3', name: 'Diego Carlos', number: '34', position: 'Defender', nationality: 'Brazil', age: 33, foot: 'Right', height: '185 cm', birthplace: 'Campinas, Brazil' },
+  { id: 'p4', name: 'Archie Brown', number: '3', position: 'Defender', nationality: 'England', age: 23, foot: 'Left', height: '183 cm', birthplace: 'Milton Keynes, England' },
+  { id: 'p5', name: 'Edson Álvarez', number: '11', position: 'Midfielder', nationality: 'Mexico', age: 28, foot: 'Right', height: '187 cm', signing: 'on Loan (West Ham)', birthplace: 'Tlalnepantla, Mexico' },
+  { id: 'p6', name: 'Bartuğ Elmaz', number: '28', position: 'Midfielder', nationality: 'Turkey', age: 22, foot: 'Right', height: '183 cm', birthplace: 'Marseille, France' },
+  { id: 'p7', name: 'Dušan Tadić', number: '10', position: 'Forward', nationality: 'Serbia', age: 37, foot: 'Left', height: '181 cm', birthplace: 'Bačka Topola, Serbia' },
+  { id: 'p8', name: 'Allan Saint-Maximin', number: '97', position: 'Forward', nationality: 'France', age: 29, foot: 'Right', height: '173 cm', signing: 'on Loan (Al-Ahli)', birthplace: 'Châtenay-Malabry, France' },
+  { id: 'p9', name: 'Edin Džeko', number: '9', position: 'Forward', nationality: 'Bosnia', age: 40, foot: 'Right', height: '193 cm', birthplace: 'Sarajevo, Bosnia' },
+  { id: 'p10', name: 'Ederson', number: '31', position: 'Goalkeeper', nationality: 'Brazil', age: 32, foot: 'Left', height: '188 cm', birthplace: 'Osasco, Brazil' },
 ]
 
 export const kits: Kit[] = []
