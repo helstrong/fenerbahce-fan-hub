@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { createHighlights } from './server/highlights.js'
 import { fetchNews, newsSport } from './server/news.js'
 
 // In development the Vite dev server proxies /api/sportsdb → TheSportsDB, adding
@@ -24,6 +25,42 @@ function newsDevMiddleware() {
         } catch {
           res.statusCode = 502
           res.end(JSON.stringify({ error: 'news feed request failed' }))
+        }
+      })
+    },
+  }
+}
+
+// Same as /api/news: the production route's logic (server/highlights.js), run
+// as dev middleware so `npm run dev` behaves like the deployed server.
+function highlightsDevMiddleware(env: Record<string, string>) {
+  const key = env.SPORTSDB_KEY?.trim() || '123'
+  const upstream = env.SPORTSDB_UPSTREAM?.trim() || 'https://www.thesportsdb.com'
+  const highlights = createHighlights({
+    youtubeKey: env.YOUTUBE_API_KEY?.trim(),
+    dailySearches: Number(env.YOUTUBE_DAILY_SEARCHES) || 80,
+    teamIds: [env.VITE_TEAM_ID || '133807', '136071'],
+    lookupEvent: async (id: string) => {
+      const res = await fetch(`${upstream}/api/v1/json/${key}/lookupevent.php?id=${encodeURIComponent(id)}`)
+      if (!res.ok) throw new Error(`lookupevent: HTTP ${res.status}`)
+      return (await res.json())?.events?.[0] ?? null
+    },
+  })
+  return {
+    name: 'highlights-dev-middleware',
+    configureServer(server) {
+      server.middlewares.use('/api/highlights', async (req, res) => {
+        const id = (req.url ?? '').replace(/^\//, '').split('?')[0]
+        res.setHeader('Content-Type', 'application/json')
+        if (!/^\d{1,10}$/.test(id)) {
+          res.statusCode = 400
+          return res.end(JSON.stringify({ error: 'invalid event id' }))
+        }
+        try {
+          res.end(JSON.stringify(await highlights(id)))
+        } catch {
+          res.statusCode = 502
+          res.end(JSON.stringify({ error: 'highlights lookup failed' }))
         }
       })
     },
@@ -109,7 +146,7 @@ export default defineConfig(({ mode }) => {
   const base = env.SPORTSDB_UPSTREAM?.trim() || 'https://www.thesportsdb.com'
 
   return {
-    plugins: [react(), newsDevMiddleware(), pwa()],
+    plugins: [react(), newsDevMiddleware(), highlightsDevMiddleware(env), pwa()],
     server: {
       proxy: {
         '/api/sportsdb': {

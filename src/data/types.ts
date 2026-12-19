@@ -58,6 +58,18 @@ export interface LineupPlayer {
   substitute: boolean
 }
 
+/** A highlights video found by the server (see server/highlights.js). */
+export interface Highlight {
+  url: string
+  title?: string
+  /** The YouTube channel it came from, for attribution. */
+  channel?: string
+  /** False when the uploader has turned off embedding — link out instead. */
+  embeddable?: boolean
+  /** True when the uploader limits it to some countries. */
+  restricted?: boolean
+}
+
 export interface MatchDetail {
   /** The match itself, when the provider returned it (always, in practice). */
   fixture?: Fixture
