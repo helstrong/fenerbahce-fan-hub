@@ -17,7 +17,7 @@
 import express from 'express'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createHighlights } from './highlights.js'
+import { cleanKey, createHighlights, describeKey } from './highlights.js'
 import { fetchNews, newsSport } from './news.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -158,8 +158,10 @@ async function lookupEvent(eventId) {
   return (await res.json())?.events?.[0] ?? null
 }
 
+const YOUTUBE_KEY = cleanKey(process.env.YOUTUBE_API_KEY)
+
 const highlights = createHighlights({
-  youtubeKey: process.env.YOUTUBE_API_KEY?.trim(),
+  youtubeKey: YOUTUBE_KEY,
   // Only for pointing tests at a stand-in API.
   youtubeBase: process.env.YOUTUBE_API_BASE?.trim() || undefined,
   dailySearches: Number(process.env.YOUTUBE_DAILY_SEARCHES) || 80,
@@ -173,7 +175,9 @@ app.get('/api/highlights/:eventId', async (req, res) => {
   try {
     res.set('Cache-Control', 'public, max-age=600')
     res.json(await highlights(eventId))
-  } catch {
+  } catch (e) {
+    // Logged so a broken key or quota problem shows up in the host's logs.
+    console.error(`highlights ${eventId}: ${e?.message ?? e}`)
     res.status(502).json({ error: 'highlights lookup failed' })
   }
 })
@@ -208,4 +212,5 @@ app.get('*', (_req, res) => {
 
 app.listen(PORT, () => {
   console.log(`fenerbahce-fan-hub listening on :${PORT} (key ${KEY === '123' ? 'FREE 123' : 'set'})`)
+  console.log(describeKey(YOUTUBE_KEY))
 })
