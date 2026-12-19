@@ -45,7 +45,22 @@ export default function Home({ data }: { data: AppData }) {
           >
             {t('home.lastResult')}
           </SectionTitle>
-          <ResultStrip fixture={last} />
+          <Link
+            to={`/match/${last.id}`}
+            state={{ fixture: last }}
+            // The "Match centre →" link below is the keyboard/screen-reader
+            // route; this just makes the whole strip tappable.
+            tabIndex={-1}
+            aria-hidden="true"
+            className="block rounded-2xl transition hover:brightness-110"
+          >
+            <ResultStrip fixture={last} />
+          </Link>
+          <div className="mt-2 text-right">
+            <Link to={`/match/${last.id}`} state={{ fixture: last }} className={sectionLinkClass}>
+              {t('match.open')}
+            </Link>
+          </div>
         </section>
       )}
 

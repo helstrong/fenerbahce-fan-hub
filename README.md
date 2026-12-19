@@ -16,6 +16,7 @@ Built with **React + Vite + TypeScript + Tailwind CSS**.
 - **Football ⇄ basketball switch** — a sliding toggle in the header swaps every screen between Fenerbahçe football and Fenerbahçe Beko basketball (Basketbol Süper Ligi, EuroLeague, Turkish Cup). It keeps you on the tab you're on, so only the content changes; the choice is remembered
 - **Home dashboard** — league position, last result, next match, mini table (with crests), Fenerbahçe's last-5 form & record, and a latest-news preview
 - **Fixtures & Results** — upcoming/results tabs with club crests, round, venue and win/draw/loss markers
+- **Match centre** — tap any finished match for its key moments (goals with assists, cards, substitutions, VAR), team stats and starting line-ups, plus an embedded highlights video. Coverage follows the data source: key moments for every football match, stats and line-ups for UEFA matches, highlights for EuroLeague games. The video only loads from YouTube when you press play
 - **Tables** — a table per competition Fenerbahçe plays each season (Süper Lig, Turkish Cup, UEFA competitions), with crests, a last-5 form guide, and knockout-stage results where there's no single table
 - **Squad** — filter by position; player photos and bio (foot, height, birthplace, signing)
 - **Club** — profile, stadium & capacity, competitions, official links, fan art and kits
@@ -203,6 +204,11 @@ tag, and `robots.txt`. If the site were ever already indexed and you wanted it r
 temporarily relax the `robots.txt` block so crawlers can see the `noindex` signal.
 
 ## Changelog
+
+- **2026-12-19** — Match centre: a page per finished match (`/match/:id`), opened from
+  any finished fixture card or Home's last result. Shows key moments, team stats and
+  line-ups, and a click-to-play highlights video (privacy-enhanced YouTube embed).
+  Each section only appears when the data source has it.
 
 - **2026-12-19** — Code-review fixes. A game in progress is no longer shown as
   finished: it was scored as a result at half-time and counted in computed tables.

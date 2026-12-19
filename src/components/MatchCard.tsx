@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { isFener as isFenerId } from '../data/api'
 import type { Fixture, Team } from '../data/types'
 import { useI18n } from '../i18n/I18nContext'
@@ -8,7 +9,9 @@ import TeamBadge from './TeamBadge'
 
 // The fixtures-list card: competition and kick-off across the top, the two
 // sides stacked so the scoreline can sit beside them at broadcast scale, and
-// round/venue plus the result along the bottom.
+// round/venue plus the result along the bottom. A finished match opens its
+// match centre; the fixture rides along in navigation state so the page's
+// header shows without waiting on a lookup.
 export default function MatchCard({ fixture }: { fixture: Fixture }) {
   const { t, locale } = useI18n()
   const label = useRoundLabel()
@@ -19,8 +22,9 @@ export default function MatchCard({ fixture }: { fixture: Fixture }) {
   const round = label(fixture)
   const meta = [round, fixture.venue].filter(Boolean).join(' · ')
 
-  return (
-    <div className="min-w-0 rounded-2xl border border-white/10 bg-fener-navy px-4 py-3.5">
+  const cardClass = 'block min-w-0 rounded-2xl border border-white/10 bg-fener-navy px-4 py-3.5'
+  const body = (
+    <>
       <div className="flex items-center justify-between gap-3 text-[10px] font-medium uppercase tracking-[0.08em]">
         <span className="min-w-0 truncate text-fener-yellow">{fixture.competition}</span>
         <span className="shrink-0 text-white/45">{fmtMatchTime(fixture.date, locale)}</span>
@@ -52,7 +56,20 @@ export default function MatchCard({ fixture }: { fixture: Fixture }) {
           )}
         </div>
       )}
-    </div>
+    </>
+  )
+
+  return finished ? (
+    <Link
+      to={`/match/${fixture.id}`}
+      state={{ fixture }}
+      aria-label={`${t('match.title')}: ${fixture.home.name} ${fixture.homeScore}–${fixture.awayScore} ${fixture.away.name}`}
+      className={`${cardClass} transition hover:border-fener-yellow/50 hover:bg-white/[0.04]`}
+    >
+      {body}
+    </Link>
+  ) : (
+    <div className={cardClass}>{body}</div>
   )
 }
 

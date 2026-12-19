@@ -8,6 +8,11 @@ import type {
   Fixture,
   FixtureStatus,
   Kit,
+  LineupPlayer,
+  MatchDetail,
+  MatchEvent,
+  MatchEventKind,
+  MatchStat,
   Player,
   PlayerCareer,
   PlayerHonour,
@@ -190,6 +195,7 @@ function toFixture(x: any): Fixture {
     venue: x.strVenue ?? '',
     round: clean(x.intRound),
     thumb: clean(x.strThumb),
+    video: clean(x.strVideo),
   }
 }
 
@@ -851,4 +857,108 @@ export async function fetchKits(cfg: SportConfig): Promise<Kit[]> {
       image: clean(e.strEquipment) ?? '',
     }))
     .filter((k) => k.image)
+}
+
+// ---- Match centre (on demand) ---------------------------------------------
+// One finished match in detail: the event itself, its timeline, team stats and
+// lineups. Each part is optional — coverage varies by competition (see
+// MatchDetail) — so a missing or failed part just leaves that section out.
+
+const yes = (v: unknown) => String(v ?? '').toLowerCase() === 'yes'
+
+function toMatchEvent(x: any): MatchEvent | null {
+  const type = String(x.strTimeline ?? '').toLowerCase()
+  const kind: MatchEventKind | null = type.startsWith('goal')
+    ? 'goal'
+    : type.startsWith('card')
+      ? 'card'
+      : type.startsWith('subst')
+        ? 'sub'
+        : type.startsWith('var')
+          ? 'var'
+          : null
+  const player = clean(x.strPlayer)
+  if (!kind || !player) return null
+  const comment = clean(x.strComment)
+  return {
+    minute: num(x.intTime),
+    kind,
+    detail: clean(x.strTimelineDetail) ?? '',
+    home: yes(x.strHome),
+    player,
+    // For goals this is the assist; for substitutions, the player coming on.
+    second: clean(x.strAssist),
+    comment: comment && comment.toUpperCase() !== 'NULL' ? comment : undefined,
+  }
+}
+
+// Stats arrive as strings, some decimal ("1.78" xG) and some with a "%".
+function toMatchStat(x: any): MatchStat | null {
+  const parse = (v: unknown) => {
+    const n = parseFloat(String(v ?? '').replace('%', ''))
+    return Number.isFinite(n) ? n : null
+  }
+  const name = clean(x.strStat)
+  const home = parse(x.intHome)
+  const away = parse(x.intAway)
+  if (!name || home === null || away === null) return null
+  return { name, home, away }
+}
+
+// Goalkeeper → defence → midfield → attack, so a lineup reads back to front.
+function positionRank(position: string): number {
+  const p = position.toLowerCase()
+  if (p.includes('goal')) return 0
+  if (p.includes('back') || p.includes('defen')) return 1
+  if (p.includes('mid')) return 2
+  return 3
+}
+
+function toLineupPlayer(x: any): LineupPlayer {
+  return {
+    id: String(x.idPlayer ?? ''),
+    name: String(x.strPlayer ?? '').trim(),
+    number: clean(String(x.intSquadNumber ?? '')),
+    position: clean(x.strPosition) ?? '',
+    substitute: yes(x.strSubstitute),
+  }
+}
+
+const byPosition = (a: LineupPlayer, b: LineupPlayer) =>
+  Number(a.substitute) - Number(b.substitute) || positionRank(a.position) - positionRank(b.position)
+
+export async function fetchMatchDetail(eventId: string): Promise<MatchDetail> {
+  const [event, timeline, stats, lineup] = await Promise.allSettled([
+    request('lookupevent.php', { id: eventId }),
+    request('lookuptimeline.php', { id: eventId }),
+    request('lookupeventstats.php', { id: eventId }),
+    request('lookuplineup.php', { id: eventId }),
+  ])
+  const list = (r: PromiseSettledResult<any>, key: string): any[] =>
+    r.status === 'fulfilled' && Array.isArray(r.value?.[key]) ? r.value[key] : []
+
+  // Every part failing means the request itself failed (offline, rate-limited)
+  // rather than a match with no coverage — that is worth an error.
+  if ([event, timeline, stats, lineup].every((r) => r.status === 'rejected'))
+    throw (event as PromiseRejectedResult).reason
+
+  const raw = list(event, 'events')[0]
+  const players = list(lineup, 'lineup').filter((x) => clean(x.strPlayer))
+
+  return {
+    fixture: raw ? toFixture(raw) : undefined,
+    events: list(timeline, 'timeline')
+      .map(toMatchEvent)
+      .filter((e): e is MatchEvent => e !== null)
+      .sort((a, b) => a.minute - b.minute),
+    stats: list(stats, 'eventstats')
+      .map(toMatchStat)
+      .filter((s): s is MatchStat => s !== null),
+    // Split on the home flag, not strTeam — the provider's team name on lineup
+    // rows is unreliable (it has shown a player's national team).
+    lineups: {
+      home: players.filter((x) => yes(x.strHome)).map(toLineupPlayer).sort(byPosition),
+      away: players.filter((x) => !yes(x.strHome)).map(toLineupPlayer).sort(byPosition),
+    },
+  }
 }
