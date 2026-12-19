@@ -79,6 +79,14 @@ const parser = new XMLParser()
 
 const cache = new Map() // sport -> { at: number, items: NewsItem[] }
 
+// An unparseable date becomes null (sorted last) instead of throwing — a
+// throw here would reject the whole feed over one malformed item.
+function isoDate(value) {
+  if (!value) return null
+  const d = new Date(value)
+  return Number.isNaN(+d) ? null : d.toISOString()
+}
+
 export async function fetchNews(sport = 'football') {
   const hit = cache.get(sport)
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.items
@@ -105,7 +113,7 @@ export async function fetchNews(sport = 'football') {
         title,
         link: String(it.link ?? '').trim(),
         source,
-        publishedAt: it.pubDate ? new Date(it.pubDate).toISOString() : null,
+        publishedAt: isoDate(it.pubDate),
       }
     })
     .filter((it) => it.title && it.link)

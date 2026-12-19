@@ -81,7 +81,7 @@ function PlayerRow({ player }: { player: Player }) {
         className="flex w-full items-center gap-3.5 px-3.5 py-3 text-left transition hover:bg-white/[0.04]"
       >
         <span className="w-8 shrink-0 text-center font-display text-[26px] font-bold leading-none text-fener-yellow">
-          {player.number || '–'}
+          {player.number ?? '–'}
         </span>
 
         {player.photo && (

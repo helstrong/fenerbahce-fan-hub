@@ -112,7 +112,8 @@ export async function fetchLeagueTable(
 
   const [official, events] = await Promise.all([
     fetchOfficialTable(cfg, season).catch(() => [] as Standing[]),
-    leagueEvents ? Promise.resolve(leagueEvents) : fetchSeasonEvents(cfg.leagueId, season),
+    // The official table is still worth showing if the results fetch fails.
+    leagueEvents ? Promise.resolve(leagueEvents) : fetchSeasonEvents(cfg.leagueId, season).catch(() => [] as Fixture[]),
   ])
 
   const computed = computeStandingsFromFixtures(events, cfg.scoring)
@@ -149,15 +150,34 @@ function toUtcIso(x: any): string {
   return /(?:Z|[+-]\d{2}:?\d{2})$/.test(s) ? s : `${s}Z`
 }
 
+// Status codes are matched as whole values, not substrings: a loose /ft|pen/
+// test also matched "Halftime" and "Suspended", and scores alone aren't proof
+// of a result because TheSportsDB fills them in while a game is being played.
+const FINAL_STATUS =
+  /^(ft|aet|pen|ap|aot|awd|wo|match finished|finished|after extra time|after penalties|after over ?time)$/i
+const LIVE_STATUS =
+  /^(1h|ht|2h|et|bt|p|live|susp|int|q[1-4]|ot|in progress|halftime|half time|1st half|2nd half|extra time|break time|penalty in progress|overtime|suspended|interrupted|(1st|2nd|3rd|4th) quarter)$/i
+const NOT_STARTED_STATUS = /^(ns|not started|tbd|time to be defined)$/i
+
+// Older archive events often carry scores but no status at all. With no status
+// to go on, a scored game is taken as finished unless it kicked off recently
+// enough that it could still be in progress.
+const MAX_GAME_LENGTH_MS = 3 * 60 * 60 * 1000
+
+function fixtureStatus(rawStatus: unknown, hasScore: boolean, date: string): FixtureStatus {
+  const s = String(rawStatus ?? '').trim()
+  if (FINAL_STATUS.test(s)) return 'finished'
+  if (LIVE_STATUS.test(s)) return 'live'
+  if (NOT_STARTED_STATUS.test(s) || !hasScore) return 'upcoming'
+  const kickoff = +new Date(date)
+  return Number.isFinite(kickoff) && Date.now() - kickoff < MAX_GAME_LENGTH_MS ? 'live' : 'finished'
+}
+
 function toFixture(x: any): Fixture {
   const homeScore = score(x.intHomeScore)
   const awayScore = score(x.intAwayScore)
-  // "Match Finished" / "FT" or both scores present ⇒ finished; otherwise upcoming.
-  const finished =
-    /finished|ft|aet|pen/i.test(String(x.strStatus ?? '')) ||
-    (homeScore !== null && awayScore !== null)
-  const status: FixtureStatus = finished ? 'finished' : 'upcoming'
   const date = toUtcIso(x)
+  const status = fixtureStatus(x.strStatus, homeScore !== null && awayScore !== null, date)
   return {
     id: String(x.idEvent),
     competition: x.strLeague ?? 'Süper Lig',
@@ -176,7 +196,9 @@ function toFixture(x: any): Fixture {
 // Cancelled, postponed and abandoned games are dropped rather than shown:
 // without a score they'd otherwise sit in "upcoming" forever with a date that
 // has already passed (the EuroLeague feed has cancelled games in it).
-const isCalledOff = (x: any): boolean => /^(canc|pst|postp|abd|aban)/i.test(String(x.strStatus ?? '').trim())
+// Matched on word starts anywhere in the status, so long forms such as
+// "Match Postponed" or "Match Cancelled" are caught as well as the short codes.
+const isCalledOff = (x: any): boolean => /\b(canc|pst|postp|abd|aban)/i.test(String(x.strStatus ?? '').trim())
 
 const toFixtures = (raw: any[]): Fixture[] => raw.filter((x) => !isCalledOff(x)).map(toFixture)
 
@@ -210,15 +232,33 @@ export async function fetchFixtures(cfg: SportConfig): Promise<{ results: Fixtur
 // (uses the full list to compute a table) so neither refetches the other's data.
 // eventsseason returns the whole competition, not just our team's matches —
 // the full list is what lets us compute a table where the provider has none.
+// Errors propagate: callers decide whether a failed season is worth a warning
+// or can quietly count as "no matches".
 async function fetchSeasonEvents(competitionId: number, season: string): Promise<Fixture[]> {
-  return request('eventsseason.php', { id: competitionId, s: season })
-    .then((r) => toFixtures(r.events ?? []))
-    .catch(() => [] as Fixture[])
+  const r = await request('eventsseason.php', { id: competitionId, s: season })
+  return toFixtures(r.events ?? [])
 }
 
-export async function fetchCompetitionEvents(cfg: SportConfig, season: string): Promise<Map<number, Fixture[]>> {
-  const lists = await Promise.all(cfg.competitions.map(({ id }) => fetchSeasonEvents(id, season)))
-  return new Map(cfg.competitions.map(({ id }, i) => [id, lists[i]]))
+export interface CompetitionEvents {
+  /** Matches per competition id, for every competition that loaded. */
+  byId: Map<number, Fixture[]>
+  /** Names of the competitions whose season couldn't be fetched. */
+  failed: string[]
+}
+
+// A failed competition is left out of byId and named in `failed`, rather than
+// passed on as an empty list — an empty list would read as "Fenerbahçe didn't
+// play in it" and the Tables page would silently drop it.
+export async function fetchCompetitionEvents(cfg: SportConfig, season: string): Promise<CompetitionEvents> {
+  const lists = await Promise.allSettled(cfg.competitions.map(({ id }) => fetchSeasonEvents(id, season)))
+  const byId = new Map<number, Fixture[]>()
+  const failed: string[] = []
+  cfg.competitions.forEach(({ id, name }, i) => {
+    const r = lists[i]
+    if (r.status === 'fulfilled') byId.set(id, r.value)
+    else failed.push(name)
+  })
+  return { byId, failed }
 }
 
 // A season "2025-2026" runs ~Jul 2025 → Jun 2026. Used to attribute rolling
@@ -237,7 +277,7 @@ export async function fetchSeasonFixtures(
   eventsByCompetition?: Map<number, Fixture[]>,
 ): Promise<{ results: Fixture[]; upcoming: Fixture[] }> {
   const team = String(cfg.teamId)
-  const events = eventsByCompetition ?? (await fetchCompetitionEvents(cfg, season))
+  const events = eventsByCompetition ?? (await fetchCompetitionEvents(cfg, season)).byId
 
   const rollingRaw = await Promise.all(
     [
@@ -380,9 +420,10 @@ export interface CompetitionStandings {
   /** Positions to highlight in the table, and the translation key saying why. */
   topZone?: Competition['topZone']
   /**
-   * Every match in this competition this season, not just Fenerbahçe's — the
-   * same array already fetched to build the table, shared by reference so
-   * expanding a table row can show that club's season without another request.
+   * The matches the table is built from — every club's, not just Fenerbahçe's,
+   * and only the stage the table covers (regular season / league phase), so a
+   * team's expanded row agrees with its row in the table. Reuses the events
+   * already fetched, so expanding a row costs no extra request.
    */
   events: Fixture[]
 }
@@ -512,7 +553,7 @@ export async function fetchCompetitionTables(
   eventsByCompetition?: Map<number, Fixture[]>,
 ): Promise<CompetitionStandings[]> {
   const team = String(cfg.teamId)
-  const events = eventsByCompetition ?? (await fetchCompetitionEvents(cfg, season))
+  const events = eventsByCompetition ?? (await fetchCompetitionEvents(cfg, season)).byId
   const seasonStartYear = parseInt(season, 10)
   const out: CompetitionStandings[] = []
 
@@ -535,7 +576,7 @@ export async function fetchCompetitionTables(
               source: 'computed' as const,
               note: BASKETBALL_COMPUTED_NOTE,
             }
-      out.push({ ...base, source: table.source, standings: table.standings, knockout, note: table.note })
+      out.push({ ...base, events: regular, source: table.source, standings: table.standings, knockout, note: table.note })
       continue
     }
 
@@ -553,10 +594,12 @@ export async function fetchCompetitionTables(
     const knockout = buildKnockoutStages(own.filter((f) => !isLeaguePhase(f)))
 
     if (Number.isFinite(seasonStartYear) && seasonStartYear >= EURO_SINGLE_TABLE_FROM_YEAR) {
+      const leaguePhase = list.filter(isLeaguePhase)
       out.push({
         ...base,
+        events: leaguePhase,
         source: 'computed',
-        standings: computeStandingsFromFixtures(list.filter(isLeaguePhase), cfg.scoring),
+        standings: computeStandingsFromFixtures(leaguePhase, cfg.scoring),
         knockout,
         note: 'Computed from match results — not supplied by the data source. Tiebreakers are simplified (points, then goal difference, then goals scored) and may differ slightly from the official UEFA table.',
       })
@@ -601,7 +644,7 @@ export async function fetchHeadToHead(
 ): Promise<{ fixtures: Fixture[]; seasons: string[] }> {
   const team = String(cfg.teamId)
   const seasons = archivedSeasons()
-  const lists = await Promise.all(seasons.map((s) => fetchSeasonEvents(competitionId, s)))
+  const lists = await Promise.all(seasons.map((s) => fetchSeasonEvents(competitionId, s).catch(() => [] as Fixture[])))
 
   const fixtures = lists
     .flat()
@@ -701,7 +744,7 @@ export async function fetchPlayers(cfg: SportConfig): Promise<Player[]> {
   return roster.map((p) => ({
     id: String(p.idPlayer),
     name: p.strPlayer,
-    number: num(p.strNumber),
+    number: clean(String(p.strNumber ?? '')) ?? null,
     position: mapPosition(p.strPosition),
     nationality: clean(p.strNationality) ?? '',
     age: ageFrom(p.dateBorn),

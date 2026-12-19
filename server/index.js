@@ -7,6 +7,9 @@
 //   SPORTSDB_KEY       TheSportsDB API key (server-side secret; defaults to "123")
 //   SPORTSDB_UPSTREAM  Upstream base (default https://www.thesportsdb.com)
 //   PORT               Port to listen on (default 3000)
+//   TRUST_PROXY        Express "trust proxy" setting (default 1 — one reverse
+//                      proxy in front, as with Coolify), so per-client rate
+//                      limiting sees the real client address
 
 import express from 'express'
 import path from 'node:path'
@@ -21,28 +24,83 @@ const UPSTREAM = (process.env.SPORTSDB_UPSTREAM || 'https://www.thesportsdb.com'
 const PORT = Number(process.env.PORT || 3000)
 
 // Only these v1 endpoints may be proxied — prevents the route being used as an
-// open proxy to arbitrary paths.
-const ALLOWED = new Set([
-  'lookuptable.php',
-  'eventslast.php',
-  'eventsnext.php',
-  'eventsseason.php',
-  'lookup_all_players.php',
-  'lookupteam.php',
-  'lookupequipment.php',
+// open proxy to arbitrary paths — and each only with the parameters the app
+// actually sends, in a validated format. Anything else is rejected, so extra
+// or junk parameters can't be used to dodge the cache and spend the key.
+const ID = /^\d{1,10}$/
+const SEASON_PARAM = /^\d{4}(-\d{4})?$/
+const ALLOWED = new Map([
+  ['lookuptable.php', { l: ID, s: SEASON_PARAM }],
+  ['eventslast.php', { id: ID }],
+  ['eventsnext.php', { id: ID }],
+  ['eventsseason.php', { id: ID, s: SEASON_PARAM }],
+  ['lookup_all_players.php', { id: ID }],
+  ['lookupteam.php', { id: ID }],
+  ['lookupequipment.php', { id: ID }],
   // Player career history, loaded on demand when a squad row is expanded.
-  'lookuphonours.php',
-  'lookupformerteams.php',
+  ['lookuphonours.php', { id: ID }],
+  ['lookupformerteams.php', { id: ID }],
   // TV listings for a single event, used to supplement the curated rights map.
-  'lookuptv.php',
+  ['lookuptv.php', { id: ID }],
 ])
 
-// Small in-memory cache: cuts upstream calls and blunts quota abuse.
+/** The canonical query string for a request, or null if any parameter is unexpected or malformed. */
+function canonicalQuery(spec, query) {
+  const keys = Object.keys(query)
+  if (keys.some((k) => !(k in spec))) return null
+  const qs = new URLSearchParams()
+  for (const [name, pattern] of Object.entries(spec)) {
+    const value = query[name]
+    if (value === undefined) continue
+    if (typeof value !== 'string' || !pattern.test(value)) return null
+    qs.set(name, value)
+  }
+  return qs.toString()
+}
+
+// Small in-memory cache: cuts upstream calls and blunts quota abuse. Bounded,
+// and swept of expired entries, so it can't grow for the life of the process.
 const CACHE_TTL_MS = 10 * 60 * 1000
+const CACHE_MAX_ENTRIES = 2000
 const cache = new Map()
+
+function cacheSet(key, body) {
+  cache.delete(key) // re-insert so Map order stays oldest-first
+  cache.set(key, { at: Date.now(), body })
+  while (cache.size > CACHE_MAX_ENTRIES) cache.delete(cache.keys().next().value)
+}
+
+// Per-client cap on requests that reach the upstream (cache hits are free).
+// Generous for real use — browsing seasons or a head-to-head costs a few dozen
+// — but stops one client looping over ids to drain the key's quota.
+const RATE_WINDOW_MS = 60 * 1000
+const RATE_MAX_UPSTREAM = 120
+const upstreamHits = new Map() // ip -> { start: number, count: number }
+
+function overRateLimit(ip) {
+  const now = Date.now()
+  const entry = upstreamHits.get(ip)
+  if (!entry || now - entry.start >= RATE_WINDOW_MS) {
+    upstreamHits.set(ip, { start: now, count: 1 })
+    return false
+  }
+  entry.count += 1
+  return entry.count > RATE_MAX_UPSTREAM
+}
+
+setInterval(() => {
+  const now = Date.now()
+  for (const [key, hit] of cache) if (now - hit.at >= CACHE_TTL_MS) cache.delete(key)
+  for (const [ip, entry] of upstreamHits) if (now - entry.start >= RATE_WINDOW_MS) upstreamHits.delete(ip)
+}, 60 * 1000).unref()
 
 const app = express()
 app.disable('x-powered-by')
+{
+  const raw = (process.env.TRUST_PROXY ?? '1').trim()
+  const n = Number(raw)
+  app.set('trust proxy', raw === 'true' ? true : raw === 'false' ? false : Number.isInteger(n) ? n : raw)
+}
 
 // Keep the whole site out of search indexes (unofficial fan project). This
 // header is authoritative and covers the SPA, assets, and API responses.
@@ -53,20 +111,27 @@ app.use((_req, res, next) => {
 
 app.get('/api/sportsdb/:endpoint', async (req, res) => {
   const { endpoint } = req.params
-  if (!ALLOWED.has(endpoint)) return res.status(404).json({ error: 'unknown endpoint' })
+  const spec = ALLOWED.get(endpoint)
+  if (!spec) return res.status(404).json({ error: 'unknown endpoint' })
 
-  const qs = new URLSearchParams(req.query).toString()
+  const qs = canonicalQuery(spec, req.query)
+  if (qs === null) return res.status(400).json({ error: 'invalid parameters' })
   const cacheKey = `${endpoint}?${qs}`
 
   const hit = cache.get(cacheKey)
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return res.json(hit.body)
+
+  if (overRateLimit(req.ip)) {
+    res.set('Retry-After', String(RATE_WINDOW_MS / 1000))
+    return res.status(429).json({ error: 'too many requests' })
+  }
 
   const url = `${UPSTREAM}/api/v1/json/${KEY}/${endpoint}${qs ? `?${qs}` : ''}`
   try {
     const upstream = await fetch(url)
     if (!upstream.ok) return res.status(upstream.status).json({ error: `upstream ${upstream.status}` })
     const body = await upstream.json()
-    cache.set(cacheKey, { at: Date.now(), body })
+    cacheSet(cacheKey, body)
     res.set('Cache-Control', 'public, max-age=600')
     res.json(body)
   } catch {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import MatchCard from '../components/MatchCard'
 import PageHeader from '../components/PageHeader'
 import SeasonSelect from '../components/SeasonSelect'
+import { WarningBanner } from '../components/StatusView'
 import { useSeason } from '../data/SeasonContext'
 import { useSport } from '../data/SportContext'
 import { useI18n } from '../i18n/I18nContext'
@@ -27,6 +28,8 @@ export default function Fixtures() {
       <PageHeader title={t('fixtures.title')}>
         <SeasonSelect />
       </PageHeader>
+
+      <WarningBanner warnings={data?.warnings ?? []} />
 
       <div className="mb-4 flex gap-1.5 rounded-xl bg-white/[0.07] p-1">
         {(['upcoming', 'results'] as const).map((key) => (
