@@ -22,4 +22,12 @@ export function youTubeId(url: string): string | null {
 // The privacy-enhanced domain: YouTube sets no cookies until the viewer plays.
 export const youTubeEmbedUrl = (id: string) => `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`
 
-export const youTubeThumbUrl = (id: string) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
+// maxresdefault is 1280×720 — sharp on a phone's 2-3× screen, where the
+// 480×360 hqdefault looked soft. Not every video has one: YouTube then serves a
+// 120×90 grey placeholder (with a 404), so the caller checks the loaded size
+// and falls back to hqdefault, which always exists.
+export const youTubeThumbUrl = (id: string, size: 'maxresdefault' | 'hqdefault' = 'maxresdefault') =>
+  `https://i.ytimg.com/vi/${id}/${size}.jpg`
+
+/** True when a loaded thumbnail is YouTube's "no such size" placeholder. */
+export const isPlaceholderThumb = (img: HTMLImageElement) => img.naturalWidth > 0 && img.naturalWidth <= 120

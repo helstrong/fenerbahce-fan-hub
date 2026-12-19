@@ -10,7 +10,7 @@ import { useI18n } from '../i18n/I18nContext'
 import type { TranslationKey } from '../i18n/strings'
 import { fmtMatchTime } from '../lib/format'
 import { useRoundLabel } from '../lib/useRoundLabel'
-import { youTubeEmbedUrl, youTubeId, youTubeThumbUrl } from '../lib/youtube'
+import { isPlaceholderThumb, youTubeEmbedUrl, youTubeId, youTubeThumbUrl } from '../lib/youtube'
 
 type State =
   | { status: 'loading' }
@@ -192,6 +192,8 @@ function Highlights({ video }: { video: Highlight }) {
   // Not embeddable → no player that would only show YouTube's error; link out.
   const id = video.embeddable === false ? null : youTubeId(url)
   const [playing, setPlaying] = useState(false)
+  const [thumb, setThumb] = useState<'maxresdefault' | 'hqdefault'>('maxresdefault')
+  const fallBack = () => setThumb('hqdefault')
 
   const link = (
     <a href={url} target="_blank" rel="noopener noreferrer" className="font-semibold text-fener-yellow hover:underline">
@@ -226,7 +228,18 @@ function Highlights({ video }: { video: Highlight }) {
             aria-label={t('match.playHighlights')}
             className="group absolute inset-0 h-full w-full"
           >
-            <img src={youTubeThumbUrl(id)} alt="" loading="lazy" className="h-full w-full object-cover opacity-80" />
+            <img
+              src={youTubeThumbUrl(id, thumb)}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              onLoad={(e) => thumb === 'maxresdefault' && isPlaceholderThumb(e.currentTarget) && fallBack()}
+              onError={() => thumb === 'maxresdefault' && fallBack()}
+              className="h-full w-full object-cover"
+            />
+            {/* A light vignette instead of dimming the whole image, so the
+                picture stays crisp and the play button still stands out. */}
+            <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent transition group-hover:from-black/50" />
             <span className="absolute left-1/2 top-1/2 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-fener-yellow text-fener-navy shadow-lg transition group-hover:scale-105">
               <svg viewBox="0 0 24 24" className="ml-1 h-7 w-7" fill="currentColor" aria-hidden="true">
                 <path d="M8 5v14l11-7z" />
