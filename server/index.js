@@ -7,6 +7,9 @@
 //   SPORTSDB_KEY       TheSportsDB API key (server-side secret; defaults to "123")
 //   SPORTSDB_UPSTREAM  Upstream base (default https://www.thesportsdb.com)
 //   PORT               Port to listen on (default 3000)
+//   YOUTUBE_API_KEY    YouTube Data API key for football highlights (optional;
+//                      without it the match centre only shows provider videos)
+//   YOUTUBE_DAILY_SEARCHES  cap on YouTube searches per day (default 80)
 //   TRUST_PROXY        Express "trust proxy" setting (default 1 — one reverse
 //                      proxy in front, as with Coolify), so per-client rate
 //                      limiting sees the real client address
@@ -14,6 +17,7 @@
 import express from 'express'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createHighlights } from './highlights.js'
 import { fetchNews, newsSport } from './news.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -141,6 +145,36 @@ app.get('/api/sportsdb/:endpoint', async (req, res) => {
     res.json(body)
   } catch {
     res.status(502).json({ error: 'upstream request failed' })
+  }
+})
+
+// Fenerbahçe's ids in both sports, for limiting highlight searches to our own
+// matches. Mirrors src/data/sports.ts (football id overridable at build time).
+const TEAM_IDS = [process.env.VITE_TEAM_ID || '133807', '136071']
+
+async function lookupEvent(eventId) {
+  const res = await fetch(`${UPSTREAM}/api/v1/json/${KEY}/lookupevent.php?id=${encodeURIComponent(eventId)}`)
+  if (!res.ok) throw new Error(`lookupevent: HTTP ${res.status}`)
+  return (await res.json())?.events?.[0] ?? null
+}
+
+const highlights = createHighlights({
+  youtubeKey: process.env.YOUTUBE_API_KEY?.trim(),
+  // Only for pointing tests at a stand-in API.
+  youtubeBase: process.env.YOUTUBE_API_BASE?.trim() || undefined,
+  dailySearches: Number(process.env.YOUTUBE_DAILY_SEARCHES) || 80,
+  lookupEvent,
+  teamIds: TEAM_IDS,
+})
+
+app.get('/api/highlights/:eventId', async (req, res) => {
+  const { eventId } = req.params
+  if (!ID.test(eventId)) return res.status(400).json({ error: 'invalid event id' })
+  try {
+    res.set('Cache-Control', 'public, max-age=600')
+    res.json(await highlights(eventId))
+  } catch {
+    res.status(502).json({ error: 'highlights lookup failed' })
   }
 })
 

@@ -27,7 +27,7 @@ import {
   players as samplePlayers,
   standings as sampleStandings,
 } from './seed'
-import type { AppData, Broadcast, Fixture, MatchDetail, PlayerCareer } from './types'
+import type { AppData, Broadcast, Fixture, Highlight, MatchDetail, PlayerCareer } from './types'
 
 export type { CompetitionStandings, KnockoutStage, RoundRef }
 export { roundRef, fetchHeadToHead }
@@ -283,6 +283,31 @@ export function loadMatch(eventId: string): Promise<MatchDetail> {
     throw e
   })
   matchCache.set(eventId, pending)
+  return pending
+}
+
+// Highlights for a match the data source has no video for, found server-side
+// on the competition's official YouTube channel. Resolves to null when there
+// isn't one (yet) — including when the server has no YouTube key — and never
+// rejects: a missing video just means no Highlights section.
+const highlightCache = new Map<string, Promise<Highlight | null>>()
+
+export function loadHighlights(eventId: string): Promise<Highlight | null> {
+  if (!USE_LIVE) return Promise.resolve(null)
+  const hit = highlightCache.get(eventId)
+  if (hit) return hit
+
+  const pending = fetch(`/api/highlights/${encodeURIComponent(eventId)}`)
+    .then((res) => (res.ok ? res.json() : null))
+    .then((body) => (body?.video?.url ? (body.video as Highlight) : null))
+    .catch(() => null)
+    .then((video) => {
+      // Only a found video is kept for the session; a miss is re-asked next
+      // time, since the server knows when it's worth searching again.
+      if (!video) highlightCache.delete(eventId)
+      return video
+    })
+  highlightCache.set(eventId, pending)
   return pending
 }
 

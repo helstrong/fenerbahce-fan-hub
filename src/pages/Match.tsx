@@ -3,9 +3,9 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { SectionTitle } from '../components/Card'
 import Stripes from '../components/Stripes'
 import TeamBadge from '../components/TeamBadge'
-import { isFener, loadMatch } from '../data/api'
+import { isFener, loadHighlights, loadMatch } from '../data/api'
 import { useSport } from '../data/SportContext'
-import type { Fixture, LineupPlayer, MatchDetail, MatchEvent, MatchStat, Team } from '../data/types'
+import type { Fixture, Highlight, LineupPlayer, MatchDetail, MatchEvent, MatchStat, Team } from '../data/types'
 import { useI18n } from '../i18n/I18nContext'
 import type { TranslationKey } from '../i18n/strings'
 import { fmtMatchTime } from '../lib/format'
@@ -111,14 +111,32 @@ function MatchBody({ fixture, detail }: { fixture: Fixture; detail: MatchDetail 
   const { sport } = useSport()
   const { events, stats, lineups } = detail
   const hasLineups = lineups.home.length > 0 || lineups.away.length > 0
-  const nothing = !fixture.video && !events.length && !stats.length && !hasLineups
+
+  // The provider's own video when it has one (EuroLeague); otherwise ask the
+  // server, which searches the competition's official YouTube channel.
+  const [found, setFound] = useState<{ id: string; video: Highlight | null } | null>(null)
+  useEffect(() => {
+    if (fixture.video) return
+    let cancelled = false
+    loadHighlights(fixture.id).then((video) => !cancelled && setFound({ id: fixture.id, video }))
+    return () => {
+      cancelled = true
+    }
+  }, [fixture.id, fixture.video])
+
+  const video: Highlight | null | undefined = fixture.video
+    ? { url: fixture.video }
+    : found?.id === fixture.id
+      ? found.video
+      : undefined // still looking
+  const nothing = video === null && !events.length && !stats.length && !hasLineups
 
   return (
     <div className="space-y-6">
-      {fixture.video && (
+      {video && (
         <section>
           <SectionTitle>{t('match.highlights')}</SectionTitle>
-          <Highlights url={fixture.video} />
+          <Highlights video={video} />
         </section>
       )}
 
@@ -168,9 +186,11 @@ function HeaderTeam({ team }: { team: Team }) {
 // ---- Highlights ------------------------------------------------------------
 // A click-to-play poster rather than an iframe on load: nothing is requested
 // from YouTube (no player, no cookies) until the viewer asks for the video.
-function Highlights({ url }: { url: string }) {
+function Highlights({ video }: { video: Highlight }) {
   const { t } = useI18n()
-  const id = youTubeId(url)
+  const { url } = video
+  // Not embeddable → no player that would only show YouTube's error; link out.
+  const id = video.embeddable === false ? null : youTubeId(url)
   const [playing, setPlaying] = useState(false)
 
   const link = (
@@ -179,7 +199,14 @@ function Highlights({ url }: { url: string }) {
     </a>
   )
 
-  if (!id) return <p className="text-sm">{link}</p>
+  if (!id)
+    return (
+      <div className="rounded-2xl border border-white/10 bg-fener-navy px-4 py-3.5 text-sm">
+        {video.title && <p className="mb-1 text-white/85">{video.title}</p>}
+        {video.embeddable === false && <p className="mb-2 text-[11px] text-white/45">{t('match.noEmbed')}</p>}
+        {link}
+      </div>
+    )
 
   return (
     <div>
@@ -209,9 +236,13 @@ function Highlights({ url }: { url: string }) {
         )}
       </div>
       <p className="mt-2 flex flex-wrap justify-between gap-2 text-[11px] text-white/40">
-        <span>{t('match.videoConsent')}</span>
+        <span>
+          {video.channel && <>{t('match.via', { channel: video.channel })} · </>}
+          {t('match.videoConsent')}
+        </span>
         {link}
       </p>
+      {video.restricted && <p className="mt-1 text-[11px] text-white/40">{t('match.regionNote')}</p>}
     </div>
   )
 }

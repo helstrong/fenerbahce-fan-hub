@@ -83,6 +83,8 @@ cp .env.example .env
 | `SPORTSDB_KEY` | `123` | **Server-side** TheSportsDB key (never sent to the browser). `123` = free tier; a premium key removes limits. |
 | `SPORTSDB_UPSTREAM` | `https://www.thesportsdb.com` | Upstream host (server-side). |
 | `PORT` | `3000` | Port the production server listens on. |
+| `YOUTUBE_API_KEY` | — | **Server-side** YouTube Data API key for football highlights in the match centre. Optional; see [Match highlights](#match-highlights). |
+| `YOUTUBE_DAILY_SEARCHES` | `80` | Cap on YouTube searches per day (each costs 100 of the free 10,000 daily units). |
 | `TRUST_PROXY` | `1` | Express `trust proxy` setting — the number of reverse proxies in front (Coolify adds one), so rate limiting sees the real client IP. |
 | `VITE_SPORTSDB_FREE_TIER` | `false` | Set `true` when using the free key so the UI shows tier-limit notes. |
 | `VITE_USE_SAMPLE` | — | Set `true` to force sample data. |
@@ -131,6 +133,31 @@ and filtered to a small curated allowlist of trusted outlets before being served
   EuroLeague, FIBA, BasketNews and Eurohoops, since general outlets rarely cover it.
 - Not affiliated with or endorsed by Fenerbahçe SK; article content belongs to its
   original publishers.
+
+## Match highlights
+
+The match centre shows a highlights video when one exists. EuroLeague videos come
+straight from TheSportsDB. TheSportsDB has none for football, so the server
+(`server/highlights.js`) searches the competition's **official** YouTube channel
+with the YouTube Data API and matches the video title on both club names:
+
+| Competition | Channel |
+| --- | --- |
+| Süper Lig | beIN SPORTS Türkiye |
+| Turkish Cup | Ziraat Türkiye Kupası |
+| UEFA competitions | CANAL+ Sport Austria |
+
+- **Needs `YOUTUBE_API_KEY`** (free; Google Cloud → enable *YouTube Data API v3* →
+  create an API key, restricted to that API). Without it the feature is simply off.
+- **Only official channels, by channel id** — never a search across all of YouTube, so
+  re-uploads and lookalike channels can't appear. Edit `CHANNELS` in
+  `server/highlights.js` to change them.
+- **Quota:** a search costs 100 of YouTube's 10,000 free daily units. Searches are
+  only made for Fenerbahçe's own finished matches, capped per day
+  (`YOUTUBE_DAILY_SEARCHES`), and cached — a found video for good, a miss for 2 hours
+  (recent match) or a day, until the 7-day upload window has passed.
+- Some broadcasters limit videos to certain countries; the page says so and links to
+  YouTube. The player only loads from YouTube when the viewer presses play.
 
 ## Deployment (Coolify / Docker)
 
@@ -208,7 +235,10 @@ temporarily relax the `robots.txt` block so crawlers can see the `noindex` signa
 - **2026-12-19** — Match centre: a page per finished match (`/match/:id`), opened from
   any finished fixture card or Home's last result. Shows key moments, team stats and
   line-ups, and a click-to-play highlights video (privacy-enhanced YouTube embed).
-  Each section only appears when the data source has it.
+  Each section only appears when the data source has it. Football highlights are
+  found on the competition's official YouTube channel (beIN SPORTS Türkiye for the
+  Süper Lig, the Turkish Cup's channel, CANAL+ Sport Austria for UEFA) via the YouTube
+  Data API — needs `YOUTUBE_API_KEY`.
 
 - **2026-12-19** — Code-review fixes. A game in progress is no longer shown as
   finished: it was scored as a result at half-time and counted in computed tables.
