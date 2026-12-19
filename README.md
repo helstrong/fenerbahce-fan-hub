@@ -141,11 +141,15 @@ straight from TheSportsDB. TheSportsDB has none for football, so the server
 (`server/highlights.js`) searches the competition's **official** YouTube channel
 with the YouTube Data API and matches the video title on both club names:
 
-| Competition | Channel |
-| --- | --- |
-| Süper Lig | beIN SPORTS Türkiye |
-| Turkish Cup | Ziraat Türkiye Kupası |
-| UEFA competitions | CANAL+ Sport Austria |
+| Competition | Channel | Where it plays |
+| --- | --- | --- |
+| Süper Lig | beIN SPORTS Türkiye | Everywhere **except Turkey** (beIN blocks it there) |
+| Turkish Cup | Ziraat Türkiye Kupası | Everywhere |
+| UEFA competitions | — none yet | |
+
+UEFA has no channel: the only candidate found (CANAL+ Sport Austria) covers some
+matches and allows its videos in Austria only. Videos limited to a handful of
+countries are skipped rather than shown.
 
 - **Needs `YOUTUBE_API_KEY`** (free; Google Cloud → enable *YouTube Data API v3* →
   create an API key, restricted to that API). Without it the feature is simply off.
@@ -156,8 +160,9 @@ with the YouTube Data API and matches the video title on both club names:
   only made for Fenerbahçe's own finished matches, capped per day
   (`YOUTUBE_DAILY_SEARCHES`), and cached — a found video for good, a miss for 2 hours
   (recent match) or a day, until the 7-day upload window has passed.
-- Some broadcasters limit videos to certain countries; the page says so and links to
-  YouTube. The player only loads from YouTube when the viewer presses play.
+- Where a broadcaster blocks a video in some countries, the page names them (in the
+  viewer's language) next to a link to YouTube. The player only loads from YouTube
+  when the viewer presses play.
 
 ## Deployment (Coolify / Docker)
 
@@ -237,7 +242,7 @@ temporarily relax the `robots.txt` block so crawlers can see the `noindex` signa
   line-ups, and a click-to-play highlights video (privacy-enhanced YouTube embed).
   Each section only appears when the data source has it. Football highlights are
   found on the competition's official YouTube channel (beIN SPORTS Türkiye for the
-  Süper Lig, the Turkish Cup's channel, CANAL+ Sport Austria for UEFA) via the YouTube
+  Süper Lig — blocked in Turkey — and the Turkish Cup's own channel) via the YouTube
   Data API — needs `YOUTUBE_API_KEY`.
 
 - **2026-12-19** — Code-review fixes. A game in progress is no longer shown as
